@@ -1,0 +1,62 @@
+# pulse2abp checkpoints
+
+Trained weights for [pulse2abp](https://github.com/mikeee666jue/pulse2abp): models that sample arterial
+blood pressure waveforms from the pulse (PPG), and a general model over ABP, PPG and ECG. The code, the
+result tables and how each model was trained are in that repository; the table numbers below refer to its
+README.
+
+| File | Stage | Model | Training step kept | Seed | Results |
+|---|---:|---|---:|---:|---|
+| `b1/best.pt` | 1 | B1 regression, PPG to ABP | 5,000 of 100,000 | 0 | Table 1 |
+| `m1/best.pt` | 1 | M1 diffusion, PPG to ABP | 5,000 of 100,000 | 0 | Table 1 |
+| `m3/best.pt` | 1 | M3 diffusion with the calibration reading | 30,000 of 100,000 | 0 | Tables 1, 4, 5 |
+| `b1_s15k/best.pt` | 1 | B1, second round (15,000 steps) | 1,000 of 15,000 | 0 | Table 3 |
+| `m1_s15k/best.pt` | 1 | M1, second round | 6,000 of 15,000 | 0 | Table 3 |
+| `m3_s15k/best.pt` | 1 | M3, second round | 11,000 of 15,000 | 0 | Table 3 |
+| `m1_s15k_seed1/best.pt` | 1 | M1, second round, seed 1 | 8,000 of 15,000 | 1 | Table 3 |
+| `m1_linear_s15k/best.pt` | 1 | M1 with flow matching (`--path linear`) | 11,000 of 15,000 | 0 | Table 3 |
+| `m1_linear_s15k_seed1/best.pt` | 1 | M1 with flow matching, seed 1 | 8,000 of 15,000 | 1 | Table 3 |
+| `g1/best.pt` | 2 | general generator over ABP, PPG and ECG | 56,000 of 60,000 | 0 | Tables 6 to 11 |
+| `g1_seed1/best.pt` | 2 | general generator, seed 1 | 56,000 of 60,000 | 1 | Table 6 |
+| `g1_abpw/best.pt` | 2 | general generator, ABP from PPG trained more often | 60,000 of 60,000 | 0 | Table 6 |
+| `g1_abpw_seed1/best.pt` | 2 | the same, seed 1 | 54,000 of 60,000 | 1 | Table 6 |
+| `s_ppg/best.pt` | 2 | one mask only: PPG visible | 15,000 of 15,000 | 0 | Table 6 |
+| `g1_ft_ppg/best.pt` | 2 | `g1` trained further on that mask | 3,500 of 5,000 | 0 | Table 6 |
+| `g1_twin/best.pt` | 2 | regression twin of `g1` | 6,000 of 60,000 | 0 | Tables 6 to 11 |
+| `g1_twin/last.pt` | 2 | regression twin of `g1`, last step instead of the kept one | 60,000 of 60,000 | 0 | Tables 9 to 11 (twin at step 60,000) |
+
+Each `best.pt` is the checkpoint the training script kept: the lowest validation MAP CRPS in stage 1, the
+lowest validation loss over random masks in stage 2. `g1_twin/last.pt` is the twin's final step, included
+because it fills gaps much better than its kept checkpoint (see the pulse2abp README).
+
+Not included: the PaPaGei arms (M2), whose files contain the weights of the PaPaGei encoder; training state
+for resuming; the data.
+
+## Use
+
+Each file is a dictionary saved with `torch.save`: `model` and `ema` (weights; evaluate `ema`), `args`
+(the training options), `step`, and `select` (the score that chose it). Load them with the pulse2abp code:
+
+    git clone https://github.com/mikeee666jue/pulse2abp
+    git clone https://github.com/mikeee666jue/pulse2abp-checkpoints
+    cd pulse2abp
+
+    # stage 1 (B1, M1, M3)
+    python scripts/evaluate.py --data $DATA --ckpt ../pulse2abp-checkpoints/m3/best.pt --cal fixed --out results/m3.json
+    # stage 2 (g1, g1_twin, ...), data prepared with --ecg
+    python scripts/evaluate_general.py --data $DATA3 --ckpt ../pulse2abp-checkpoints/g1/best.pt \
+        --target abp --visible ppg --out results/general/g1/abp_from_ppg.json
+
+or in Python, from inside the pulse2abp folder:
+
+    from p2a.evalcore import load_checkpoint     # stage 1
+    from p2a.general import load_general         # stage 2
+    model, args = load_checkpoint("../pulse2abp-checkpoints/m3/best.pt", "cpu")
+    model, args = load_general("../pulse2abp-checkpoints/g1/best.pt", "cpu")
+
+The files hold pickled Python objects, so `torch.load` needs `weights_only=False`, as the loaders above
+use; load files only from a source you trust. `SHA256SUMS` lists the checksum of every file
+(`shasum -a 256 -c SHA256SUMS`). The data path stored in `args` has the user name replaced by `USER`; it is
+not used when loading.
+
+Data: PulseDB (VitalDB subset). Models trained on it inherit its terms; see the PulseDB repository.
