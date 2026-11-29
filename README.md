@@ -1,7 +1,8 @@
 # pulse2abp checkpoints
 
 Trained weights for [pulse2abp](https://github.com/mikeee666jue/pulse2abp): models that sample arterial
-blood pressure waveforms from the pulse (PPG), and a general model over ABP, PPG and ECG. The code, the
+blood pressure waveforms from the pulse (PPG), a general model over ABP, PPG and ECG, and a reference model
+that is given each earlier blood-pressure reading together with the PPG recorded with it. The code, the
 result tables and how each model was trained are in that repository; the table numbers below refer to its
 README.
 
@@ -24,10 +25,23 @@ README.
 | `g1_ft_ppg/best.pt` | 2 | `g1` trained further on that mask | 3,500 of 5,000 | 0 | Table 6 |
 | `g1_twin/best.pt` | 2 | regression twin of `g1` | 6,000 of 60,000 | 0 | Tables 6 to 11 |
 | `g1_twin/last.pt` | 2 | regression twin of `g1`, last step instead of the kept one | 60,000 of 60,000 | 0 | Tables 9 to 11 (twin at step 60,000) |
+| `r1_num/best.pt` | 3 | reference model, the control: one reading as two numbers | 1,000 of 15,000 | 0 | Tables 12 to 15 |
+| `r1_ppg/best.pt` | 3 | reference model: one reading together with its PPG | 5,000 of 15,000 | 0 | Tables 12 to 15 |
+| `r1_ppg_noattn/best.pt` | 3 | the same without the attention layer | 4,000 of 15,000 | 0 | Tables 12, 13 |
+| `r1_ppg_robust/best.pt` | 3 | `r1_ppg` trained with readings that can be wrong | 6,000 of 15,000 | 0 | Tables 12, 13 |
+| `r3_num/best.pt` | 3 | up to three readings as numbers | 1,000 of 15,000 | 0 | Tables 12, 13 |
+| `r3_ppg/best.pt` | 3 | up to three readings with their PPGs | 7,000 of 15,000 | 0 | Tables 12, 13 |
+| `p1_num/best.pt` | 3 | one reading from the past, told its age | 2,000 of 15,000 | 0 | Tables 14, 15 |
+| `p1_num_noage/best.pt` | 3 | the same, not told the age | 5,000 of 15,000 | 0 | Tables 14, 15 |
+| `p1_ppg/best.pt` | 3 | one past reading with its PPG, told its age | 8,000 of 15,000 | 0 | Tables 14, 15 |
+| `p3_num/best.pt` | 3 | up to three past readings as numbers, told their ages | 6,000 of 15,000 | 0 | Tables 14, 15 |
+| `p3_ppg/best.pt` | 3 | up to three past readings with their PPGs, told their ages | 10,000 of 15,000 | 0 | Tables 14, 15 |
 
 Each `best.pt` is the checkpoint the training script kept: the lowest validation MAP CRPS in stage 1, the
-lowest validation loss over random masks in stage 2. `g1_twin/last.pt` is the twin's final step, included
-because it fills gaps much better than its kept checkpoint (see the pulse2abp README).
+lowest validation loss over random masks in stage 2, the lowest validation MAP error with all references
+given in stage 3. The stage 3 models are regressions: they return one prediction, not draws.
+`g1_twin/last.pt` is the twin's final step, included because it fills gaps much better than its kept
+checkpoint (see the pulse2abp README).
 
 Not included: the PaPaGei arms (M2), whose files contain the weights of the PaPaGei encoder; training state
 for resuming; the data.
@@ -46,13 +60,20 @@ Each file is a dictionary saved with `torch.save`: `model` and `ema` (weights; e
     # stage 2 (g1, g1_twin, ...), data prepared with --ecg
     python scripts/evaluate_general.py --data $DATA3 --ckpt ../pulse2abp-checkpoints/g1/best.pt \
         --target abp --visible ppg --out results/general/g1/abp_from_ppg.json
+    # stage 3 (r and p runs); --cal past needs the recording order, see scripts/add_segment_order.py
+    python scripts/evaluate_ref.py --data $DATA --ckpt ../pulse2abp-checkpoints/r1_ppg/best.pt \
+        --out results/refcal/r1_ppg/fixed.json
+    python scripts/evaluate_ref.py --data $DATA --ckpt ../pulse2abp-checkpoints/p1_ppg/best.pt --cal past --gap 30 \
+        --out results/refcal/p1_ppg/past_g30.json
 
 or in Python, from inside the pulse2abp folder:
 
     from p2a.evalcore import load_checkpoint     # stage 1
     from p2a.general import load_general         # stage 2
+    from p2a.refcal import load_ref              # stage 3
     model, args = load_checkpoint("../pulse2abp-checkpoints/m3/best.pt", "cpu")
     model, args = load_general("../pulse2abp-checkpoints/g1/best.pt", "cpu")
+    model, args = load_ref("../pulse2abp-checkpoints/r1_ppg/best.pt", "cpu")
 
 The files hold pickled Python objects, so `torch.load` needs `weights_only=False`, as the loaders above
 use; load files only from a source you trust. `SHA256SUMS` lists the checksum of every file
