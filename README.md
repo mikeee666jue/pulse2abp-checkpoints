@@ -36,15 +36,25 @@ README.
 | `p1_ppg/best.pt` | 3 | one past reading with its PPG, told its age | 8,000 of 15,000 | 0 | Tables 14, 15 |
 | `p3_num/best.pt` | 3 | up to three past readings as numbers, told their ages | 6,000 of 15,000 | 0 | Tables 14, 15 |
 | `p3_ppg/best.pt` | 3 | up to three past readings with their PPGs, told their ages | 10,000 of 15,000 | 0 | Tables 14, 15 |
+| `p1_num_seed1/best.pt` | 3 | `p1_num`, second training seed | 2,000 of 15,000 | 1 | Table 14 |
+| `p1_ppg_seed1/best.pt` | 3 | `p1_ppg`, second training seed | 8,000 of 15,000 | 1 | Table 14 |
+| `p1_ppg_robust/best.pt` | 3 | `p1_ppg` trained with readings that can be wrong | 4,000 of 15,000 | 0 | Tables 14, 18, 22 |
+| `p1_ppg_gen/best.pt` | 3 | `p1_ppg` as a generator | 15,000 of 15,000 | 0 | Tables 16, 17, 20, 22 |
+| `p1_ppg_gen_robust/best.pt` | 3 | the generator trained with readings that can be wrong | 15,000 of 15,000 | 0 | Tables 16, 17, 20, 22 |
+| `p1_ppg_gen_s45k/best.pt` | 3 | the generator with three times the training | 36,000 of 45,000 | 0 | Tables 16, 17, 20 |
+| `p1_ppg_gen_robust_s45k/best.pt` | 3 | the robust generator with three times the training | 33,000 of 45,000 | 0 | Tables 16, 17, 20 |
 
 Each `best.pt` is the checkpoint the training script kept: the lowest validation MAP CRPS in stage 1, the
 lowest validation loss over random masks in stage 2, the lowest validation MAP error with all references
-given in stage 3. The stage 3 models are regressions: they return one prediction, not draws.
+given in stage 3 (for the four generators `p1_ppg_gen*`, the lowest validation MAP CRPS of their draws).
+The stage 3 models are regressions that return one prediction, except those four generators, which
+return draws.
 `g1_twin/last.pt` is the twin's final step, included because it fills gaps much better than its kept
 checkpoint (see the pulse2abp README).
 
-Not included: the PaPaGei arms (M2), whose files contain the weights of the PaPaGei encoder; training state
-for resuming; the data.
+Not included: the PaPaGei arms (M2), whose files contain the weights of the PaPaGei encoder; PPG2ABP
+trained on our split (Tables 23 to 27), whose file of 165 MB is over GitHub's limit of 100 MB per file;
+training state for resuming; the data.
 
 ## Use
 
@@ -65,6 +75,9 @@ Each file is a dictionary saved with `torch.save`: `model` and `ema` (weights; e
         --out results/refcal/r1_ppg/fixed.json
     python scripts/evaluate_ref.py --data $DATA --ckpt ../pulse2abp-checkpoints/p1_ppg/best.pt --cal past --gap 30 \
         --out results/refcal/p1_ppg/past_g30.json
+    # a stage 3 generator, 19 draws and 50 sampling steps by default (--k, --steps)
+    python scripts/evaluate_ref.py --data $DATA --ckpt ../pulse2abp-checkpoints/p1_ppg_gen_s45k/best.pt --cal past --gap 30 \
+        --out results/refcal/p1_ppg_gen_s45k/past_g30.json
 
 or in Python, from inside the pulse2abp folder:
 
